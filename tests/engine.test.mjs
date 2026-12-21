@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   ROUTES, generateRoute, createPhoenix, stepPhoenix, autopilotInput,
   flameWord, multiplier, gradeFor, checkAchievements, ACHIEVEMENTS, rebirth,
+  nextObjective,
 } from '../game/src/engine.js';
 
 test('every route generates its full isle', () => {
@@ -154,13 +155,30 @@ test('grades and achievements', () => {
   const world = generateRoute(ROUTES[0]);
   const p = createPhoenix(ROUTES[0], 'blaze');
   for (const s of world.shrines) { s.lit = true; s.flameSpent = 45; }
-  p.finished = true; p.finishTime = 150; p.chorus = 7; p.motes = 45;
+  p.finished = true; p.finishTime = 78; p.chorus = 7; p.motes = 45;
   assert.equal(gradeFor(p, world), 'S');
   const got = checkAchievements(p, world, { thermalTime: 12 });
   for (const id of ['first-light', 'unburned', 'chorus', 'roaring', 'mote-hoard', 'thermal-rider']) {
     assert.ok(got.includes(id), id);
   }
   assert.equal(ACHIEVEMENTS.length, 8);
+});
+
+test('flight is fast and the guide points at the right fire', () => {
+  const world = generateRoute(ROUTES[0]);
+  const p = createPhoenix(ROUTES[0], 'blaze');
+  // Cruise speed: ten seconds of autopilot covers real ground.
+  for (let i = 0; i < 60 * 10; i++) stepPhoenix(p, autopilotInput(p, world), world, 1 / 60);
+  assert.ok(p.x > 900, `only reached x=${Math.round(p.x)} in 10s`);
+  // Guide: bright flame chases the next cold shrine, a guttering
+  // flame is sent back to a brazier, all lit means the roost.
+  const fresh = createPhoenix(ROUTES[0], 'blaze');
+  assert.equal(nextObjective(fresh, world).kind, 'shrine');
+  fresh.flame = 20;
+  assert.equal(nextObjective(fresh, world).kind, 'brazier');
+  for (const s of world.shrines) s.lit = true;
+  fresh.flame = 90;
+  assert.equal(nextObjective(fresh, world).kind, 'roost');
 });
 
 test('harder difficulty decays flame faster', () => {
