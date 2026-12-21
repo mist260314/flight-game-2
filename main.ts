@@ -31,6 +31,13 @@
 //   is reborn at the last brazier, poorer in time, flame and score,
 //   so a route is never lost, only more expensive. Swept past a
 //   shrine cold? Brake and back-flap against the wind to return.
+//   Flight is fast (cruise ~120, dives past 150, speed lines at full
+//   stretch) and an objective guide always names the next fire —
+//   cold shrine, needed brazier, or final roost — with direction and
+//   distance, so the first thirty seconds teach the whole loop: flap,
+//   cross the smoke column, watch the shrine answer with a pillar of
+//   returned flame and a shockwave ring. Floating isles drip lava
+//   over volcano cones under a starfield; every layer parallaxes.
 //   Chime motes hang in a pentatonic sequence; sing them in order
 //   and the Dawn Chorus multiplies. Three isles, three difficulties,
 //   eight achievements, grade seals, persistent bests, synthesised
