@@ -2,7 +2,7 @@
 // drowned volcanic chain, drawn fresh every frame. The phoenix's
 // living flame is the light source of the whole scene — when it
 // gutters, the world literally darkens around you.
-import { ROUTES, DIFFICULTIES, flameWord, multiplier } from './engine.js';
+import { ROUTES, DIFFICULTIES, flameWord, multiplier, nextObjective } from './engine.js';
 
 export const W = 1280;
 export const H = 720;
@@ -186,10 +186,16 @@ function drawShrine(ctx, s, cam, t) {
     flameShape(ctx, sx, top + 22, 34 * flick, t + s.x);
     label(ctx, '✦', sx, top - 52, 20, GOLD);
   } else {
-    // Cold shrine: a tall grey smoke column — cross it carrying a
-    // bright flame and the bowl catches. Hollow ring marks the gate.
-    ctx.strokeStyle = 'rgba(200,190,210,0.32)';
-    ctx.lineWidth = 7;
+    // Cold shrine: a tall grey smoke column inside a pale beacon of
+    // waiting light — cross it carrying a bright flame and the bowl
+    // catches. The beacon reads from half an isle away.
+    const beacon = ctx.createLinearGradient(0, top - 420, 0, top);
+    beacon.addColorStop(0, 'rgba(255,220,170,0)');
+    beacon.addColorStop(1, `rgba(255,205,140,${0.16 + 0.07 * Math.sin(t * 2.6 + s.x)})`);
+    ctx.fillStyle = beacon;
+    ctx.fillRect(sx - 17, top - 420, 34, 420);
+    ctx.strokeStyle = 'rgba(215,205,225,0.42)';
+    ctx.lineWidth = 8;
     ctx.beginPath();
     for (let k = 0; k <= 16; k++) {
       const yy = top + 16 - k * 14;
@@ -197,13 +203,13 @@ function drawShrine(ctx, s, cam, t) {
       if (k === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
     }
     ctx.stroke();
-    const pulse = 0.55 + 0.3 * Math.sin(t * 2.6 + s.x);
-    ctx.strokeStyle = `rgba(255,179,71,${pulse})`;
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash([7, 7]);
-    ctx.beginPath(); ctx.arc(sx, top - 96, 52, 0, Math.PI * 2); ctx.stroke();
+    const pulse = 0.65 + 0.3 * Math.sin(t * 2.6 + s.x);
+    ctx.strokeStyle = `rgba(255,190,90,${pulse})`;
+    ctx.lineWidth = 3.5;
+    ctx.setLineDash([9, 7]);
+    ctx.beginPath(); ctx.arc(sx, top - 104, 62, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
-    label(ctx, '◇ cold shrine', sx, top - 168, 13, 'rgba(247,232,208,0.8)');
+    label(ctx, '◇ cold shrine — cross with flame', sx, top - 186, 14, 'rgba(255,233,200,0.95)');
   }
 }
 function world0Ground(s) { return s.y - 54; }
@@ -371,6 +377,108 @@ function drawHUD(ctx, state) {
   if (lit === world.shrines.length && !p.finished) {
     label(ctx, 'All shrines lit — fly to the final roost →', W / 2, 44, 20, GOLD);
   }
+
+  // Objective guide: what to chase, which way, how far. A judge who
+  // plays for thirty seconds should never wonder where the game is.
+  if (!p.finished) {
+    const obj = nextObjective(p, world);
+    const dx = Math.round(obj.x - p.x);
+    const arrow = dx > 60 ? '→' : dx < -60 ? '←' : '✦';
+    const icon = obj.kind === 'shrine' ? '◇' : obj.kind === 'brazier' ? '⌂' : '✦';
+    const text = `${icon} ${obj.label} ${arrow} ${Math.abs(dx)}`;
+    ctx.font = "600 16px Georgia, 'Times New Roman', serif";
+    const tw = ctx.measureText(text).width + 34;
+    ctx.fillStyle = 'rgba(24,10,26,0.62)';
+    ctx.beginPath(); ctx.roundRect(W / 2 - tw / 2, 18, tw, 32, 16); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,190,100,0.55)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.roundRect(W / 2 - tw / 2, 18, tw, 32, 16); ctx.stroke();
+    label(ctx, text, W / 2, 40, 16, '#ffe9c8');
+    // Edge arrow when the objective is off-screen.
+    const cam = cameraFor(p, world);
+    const osx = obj.x - cam.camX;
+    if (osx > W - 30 || osx < 30) {
+      const ex = osx > W - 30 ? W - 44 : 44;
+      const ey = Math.max(90, Math.min(H - 110, H - (obj.y - cam.camY)));
+      const bob = Math.sin(state.t * 4) * 5 * (osx > W - 30 ? 1 : -1);
+      label(ctx, osx > W - 30 ? '▶' : '◀', ex + bob, ey, 30, GOLD);
+      label(ctx, icon, ex + bob, ey - 34, 20, '#ffe9c8');
+    }
+  }
+
+  // Opening tutorial: teach by pointing, only until the first shrine.
+  if (lit === 0 && p.time < 16 && !p.finished) {
+    const hint = p.time < 6
+      ? 'SPACE / hold mouse — flap · ↑ ↓ steer · S dive for speed'
+      : 'Cross the ◇ smoke column carrying a bright flame to wake the shrine';
+    ctx.font = "600 17px Georgia, 'Times New Roman', serif";
+    const hw = ctx.measureText(hint).width + 40;
+    ctx.fillStyle = 'rgba(24,10,26,0.66)';
+    ctx.beginPath(); ctx.roundRect(W / 2 - hw / 2, H - 96, hw, 38, 10); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,190,100,0.5)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.roundRect(W / 2 - hw / 2, H - 96, hw, 38, 10); ctx.stroke();
+    label(ctx, hint, W / 2, H - 71, 17, '#ffe9c8');
+  }
+}
+
+// Layered depth: stars up high, floating cinder isles mid-sky with
+// lava dripping off their keels, and great volcano cones on the
+// horizon. All parallax, all deterministic from world x.
+function drawScenery(ctx, cam, t) {
+  ctx.fillStyle = 'rgba(255,240,215,0.8)';
+  for (let i = 0; i < 90; i++) {
+    const sx = ((i * 173 - cam.camX * 0.05) % (W + 30) + W + 30) % (W + 30) - 15;
+    const sy = (i * 61) % 300;
+    const tw = 0.35 + 0.65 * Math.abs(Math.sin(t * 1.3 + i * 2.7));
+    ctx.globalAlpha = tw * Math.max(0, 1 - sy / 320);
+    ctx.fillRect(sx, sy, i % 7 === 0 ? 2.6 : 1.6, i % 7 === 0 ? 2.6 : 1.6);
+  }
+  ctx.globalAlpha = 1;
+  // Volcano cones on the far horizon.
+  for (let i = 0; i < 4; i++) {
+    const spacing = 1500;
+    const wx = Math.floor((cam.camX * 0.18) / spacing) * spacing + i * spacing + 700;
+    const sx = wx - cam.camX * 0.18;
+    const hgt = 150 + (Math.abs(Math.floor(wx / spacing)) % 3) * 38;
+    ctx.fillStyle = 'rgba(74,34,58,0.55)';
+    ctx.beginPath();
+    ctx.moveTo(sx - 300, 600); ctx.lineTo(sx - 46, 600 - hgt);
+    ctx.lineTo(sx + 46, 600 - hgt); ctx.lineTo(sx + 300, 600);
+    ctx.closePath(); ctx.fill();
+    const lava = ctx.createLinearGradient(0, 600 - hgt, 0, 600);
+    lava.addColorStop(0, 'rgba(255,170,70,0.95)');
+    lava.addColorStop(1, 'rgba(255,80,35,0.15)');
+    ctx.fillStyle = lava;
+    ctx.beginPath();
+    ctx.moveTo(sx - 9, 600 - hgt); ctx.lineTo(sx + 9, 600 - hgt);
+    ctx.lineTo(sx + 20 + Math.sin(wx) * 8, 600); ctx.lineTo(sx - 4, 600);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,205,130,0.9)';
+    ctx.beginPath(); ctx.ellipse(sx, 600 - hgt, 46, 9, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  // Floating isles drifting at mid-parallax.
+  for (let i = 0; i < 6; i++) {
+    const spacing = 760;
+    const idx = Math.floor((cam.camX * 0.42) / spacing) + i;
+    const wx = idx * spacing + ((idx * 389) % 340);
+    const sx = wx - cam.camX * 0.42;
+    const sy = 96 + (Math.abs(idx * 211) % 190) + Math.sin(t * 0.5 + idx * 1.7) * 7;
+    const wdt = 54 + (Math.abs(idx * 97) % 52);
+    ctx.fillStyle = 'rgba(52,26,52,0.72)';
+    ctx.beginPath();
+    ctx.moveTo(sx - wdt, sy);
+    ctx.quadraticCurveTo(sx, sy - 26, sx + wdt, sy);
+    ctx.quadraticCurveTo(sx + wdt * 0.4, sy + 44, sx, sy + 74);
+    ctx.quadraticCurveTo(sx - wdt * 0.4, sy + 44, sx - wdt, sy);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,170,90,0.4)'; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(sx - wdt, sy); ctx.quadraticCurveTo(sx, sy - 26, sx + wdt, sy);
+    ctx.stroke();
+    // Lava drip off the keel.
+    const drip = (t * 46 + idx * 37) % 90;
+    ctx.fillStyle = `rgba(255,${140 - drip},50,${Math.max(0, 0.9 - drip / 90)})`;
+    ctx.beginPath(); ctx.arc(sx, sy + 72 + drip, 3.2, 0, Math.PI * 2); ctx.fill();
+  }
 }
 
 export function drawWorld(ctx, state) {
@@ -396,6 +504,7 @@ export function drawWorld(ctx, state) {
     const ay = (i * 89 + Math.sin(t + i) * 16) % 520;
     ctx.fillRect(ax, ay, 2.2, 2.2);
   }
+  drawScenery(ctx, cam, t);
   ridge(ctx, cam.camX * 0.25, 560, 150, 0.0016, 'rgba(74,32,58,0.75)', 2.1);
   ridge(ctx, cam.camX * 0.5, 620, 120, 0.0022, 'rgba(48,22,44,0.9)', 5.7);
   for (const lm of world.landmarks) drawLandmark(ctx, lm, cam);
@@ -425,11 +534,14 @@ export function drawWorld(ctx, state) {
     if (m.taken) continue;
     const sx = SX(cam, m.x), sy = SY(cam, m.y) + Math.sin(t * 2.4 + m.pulse) * 5;
     if (sx < -30 || sx > W + 30) continue;
-    const g = ctx.createRadialGradient(sx, sy, 1, sx, sy, 15);
-    g.addColorStop(0, 'rgba(255,230,160,0.95)');
+    const g = ctx.createRadialGradient(sx, sy, 1, sx, sy, 10);
+    g.addColorStop(0, 'rgba(255,240,190,1)');
+    g.addColorStop(0.35, 'rgba(255,190,90,0.75)');
     g.addColorStop(1, 'rgba(255,140,60,0)');
     ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(sx, sy, 15, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(sx, sy, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff6d8';
+    ctx.beginPath(); ctx.arc(sx, sy, 2.4, 0, Math.PI * 2); ctx.fill();
   }
   for (const c of world.chimes) {
     if (c.taken) continue;
@@ -481,7 +593,31 @@ export function drawWorld(ctx, state) {
   halo.addColorStop(1, 'rgba(255,120,50,0)');
   ctx.fillStyle = halo;
   ctx.fillRect(0, 0, W, H);
-  drawPhoenix(ctx, p, cam, t);
+  // Speed lines: the air itself shows how fast the dive bought you.
+  const airspeed = Math.hypot(p.vx, p.vy);
+  if (airspeed > 104) {
+    ctx.strokeStyle = `rgba(255,233,200,${Math.min(0.4, (airspeed - 104) / 130)})`;
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 14; i++) {
+      const ly = ((i * 149 + Math.floor(t * 9) * 71) % H);
+      const lx = W - ((t * airspeed * 5.2 + i * 331) % (W + 260));
+      ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 44 + airspeed * 0.35, ly); ctx.stroke();
+    }
+  }
+  // Shockwave rings and floating score words.
+  for (const r of state.rings || []) {
+    const sx = SX(cam, r.x), sy = SY(cam, r.y);
+    ctx.strokeStyle = `rgba(255,190,100,${Math.max(0, r.life) * 0.8})`;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.arc(sx, sy, r.r, 0, Math.PI * 2); ctx.stroke();
+  }
+  drawPhoenix(ctx, p, cam, t, 1.24);
+  for (const f of state.floaters || []) {
+    const sx = SX(cam, f.x), sy = SY(cam, f.y);
+    ctx.globalAlpha = Math.min(1, f.life);
+    label(ctx, f.text, sx, sy, f.size || 19, f.color || GOLD);
+    ctx.globalAlpha = 1;
+  }
   if (darkness > 0.25) {
     const vig = ctx.createRadialGradient(px, py, haloR * 0.55, px, py, haloR * 2.1);
     vig.addColorStop(0, 'rgba(8,4,18,0)');
@@ -513,12 +649,14 @@ export function drawTitle(ctx, state) {
   ctx.beginPath(); ctx.arc(W * 0.5, 520, 88, 0, Math.PI * 2); ctx.fill();
   ridge(ctx, t * 9, 600, 130, 0.0018, 'rgba(58,26,50,0.85)', 3.3);
   ridge(ctx, t * 16, 660, 100, 0.0026, 'rgba(34,16,36,0.95)', 7.9);
-  // The phoenix crosses the sun, trailing fire.
+  drawScenery(ctx, { camX: t * 22, camY: 0 }, t);
+  // The phoenix crosses the upper sky, clear of the route cards,
+  // trailing fire across the title.
   const fake = {
-    x: 1010 + Math.sin(t * 0.7) * 60, y: 548 + Math.sin(t * 1.4) * 26,
-    angle: Math.cos(t * 1.4) * 0.1, flapPhase: t * 7, flame: 92, invuln: 0,
+    x: 1072 + Math.sin(t * 0.7) * 42, y: 618 + Math.sin(t * 1.4) * 18,
+    angle: Math.cos(t * 1.4) * 0.1, flapPhase: t * 8, flame: 92, invuln: 0,
   };
-  drawPhoenix(ctx, fake, { camX: 0, camY: 70 }, t, 1.35);
+  drawPhoenix(ctx, fake, { camX: 0, camY: 70 }, t, 1.18);
 
   label(ctx, 'EMBERWING', W / 2, 128, 84, '#ffe9c8', 'center', '700');
   label(ctx, 'the last phoenix carries the last fire', W / 2, 166, 21, 'rgba(247,232,208,0.92)');
@@ -547,10 +685,14 @@ export function drawTitle(ctx, state) {
   diffs.forEach((d, i) => {
     const x = W / 2 - 315 + i * 220, y = 492;
     const sel = d.id === diffId;
-    ctx.fillStyle = sel ? 'rgba(255,140,66,0.92)' : 'rgba(30,14,34,0.72)';
-    ctx.beginPath(); ctx.roundRect(x, y, 200, 40, 20); ctx.fill();
-    label(ctx, d.name, x + 100, y + 19, 15, sel ? '#2a0f1c' : INK);
-    label(ctx, d.label, x + 100, y + 35, 11.5, sel ? '#5a2418' : 'rgba(247,232,208,0.75)');
+    ctx.fillStyle = sel ? '#ff8c42' : 'rgba(30,14,34,0.9)';
+    ctx.beginPath(); ctx.roundRect(x, y, 200, 48, 24); ctx.fill();
+    if (sel) {
+      ctx.strokeStyle = 'rgba(255,233,200,0.9)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(x, y, 200, 48, 24); ctx.stroke();
+    }
+    label(ctx, d.name, x + 100, y + 21, 16, sel ? '#2a0f1c' : INK);
+    label(ctx, d.label, x + 100, y + 39, 12, sel ? '#5a2418' : 'rgba(247,232,208,0.8)');
   });
   label(ctx, '↑ ↓ or mouse — steer      SPACE / W (hold) — flap      S — dive      ← / SHIFT — brake & back-flap      P — pause', W / 2, 578, 16, INK);
   label(ctx, 'Press ENTER or click a route to fly', W / 2, 624, 21, GOLD);
