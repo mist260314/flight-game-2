@@ -38,8 +38,12 @@ Ash), three difficulties (Ember / Blaze / Inferno), chime motes that
 build a pentatonic Dawn Chorus when sung in sequence, eight
 achievements, grade seals S–D, persistent best scores, and fully
 synthesised WebAudio sound (wind by airspeed, wingbeats, chimes,
-shrine chords, rebirth). No assets, no network: `game/index.html`
-plus four ES modules.
+shrine chords, rebirth). Flight is fast — cruise near 120, dives
+past 150 with speed lines tearing past — and an objective guide
+always points at the next shrine, the brazier your guttering flame
+needs, or the final roost, with distance. Floating isles drip lava
+over volcano cones under a starfield. No assets, no network:
+`game/index.html` plus four ES modules.
 
 ## Controls
 
