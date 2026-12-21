@@ -83,7 +83,9 @@ export function generateRoute(route) {
     return pts.sort((a, b) => a - b);
   };
 
-  const shrines = span(route.shrines, 700).map((x, i) => ({
+  // First shrine comes early: the opening minute must teach the loop
+  // by doing it, not by reading about it.
+  const shrines = span(route.shrines, 460).map((x, i) => ({
     x, y: groundAt(x) + 54, name: SHRINE_NAMES[i % SHRINE_NAMES.length],
     lit: false, litAt: null, flameSpent: 0,
   }));
@@ -142,7 +144,7 @@ export function generateRoute(route) {
 export function createPhoenix(route, difficultyId = 'blaze') {
   const diff = DIFFICULTIES[difficultyId] || DIFFICULTIES.blaze;
   return {
-    x: 180, y: 260, vx: 26, vy: 0, angle: 0, flapPhase: 0,
+    x: 180, y: 280, vx: 86, vy: 0, angle: 0, flapPhase: 0,
     flame: 100, stamina: 100, health: 100,
     score: 0, motes: 0, chimeNext: 0, chorus: 0, deaths: 0,
     time: 0, finished: false, finishTime: null,
@@ -179,37 +181,39 @@ export function stepPhoenix(p, input, world, dt) {
 
   const speed = Math.hypot(p.vx, p.vy);
   // Steering: pitch eases the flight angle; a phoenix turns by banking.
-  const targetAngle = (input.pitch || 0) * 0.62;
-  p.angle += (targetAngle - p.angle) * Math.min(1, dt * 3.2);
+  const targetAngle = (input.pitch || 0) * 0.68;
+  p.angle += (targetAngle - p.angle) * Math.min(1, dt * 4.4);
 
-  // Glide physics: gravity always pulls; lift grows with airspeed and
-  // with a shallow climb; drag bleeds speed; diving trades height for
-  // the speed that makes lift. Flapping is powerful but burns stamina,
-  // and stamina only returns in a thermal or a clean glide.
-  const gravity = 30;
-  const lift = Math.min(48, speed * 0.6) * Math.cos(p.angle);
-  let ax = Math.cos(p.angle) * 7 - p.vx * 0.09;
-  let ay = -gravity + lift + Math.sin(p.angle) * speed * 0.22;
+  // Glide physics at flying speed: gravity always pulls; lift grows
+  // with airspeed; drag bleeds speed; diving trades height for the
+  // speed that makes lift. Cruise sits near 120, a dive pushes past
+  // 150 — a route is a two-minute flight, not a three-minute drift.
+  // Flapping is powerful but burns stamina, and stamina only returns
+  // in a thermal or a clean glide.
+  const gravity = 66;
+  const lift = Math.min(114, speed * 0.64) * Math.cos(p.angle);
+  let ax = Math.cos(p.angle) * 15 - p.vx * 0.085;
+  let ay = -gravity + lift + Math.sin(p.angle) * speed * 0.30;
 
   let flapping = false;
   if (input.flap && p.stamina > 1) {
     flapping = true;
-    p.stamina = Math.max(0, p.stamina - dt * 26);
-    ay += 58;
-    ax += 15;
-    p.flapPhase += dt * 15;
+    p.stamina = Math.max(0, p.stamina - dt * 22);
+    ay += 134;
+    ax += 36;
+    p.flapPhase += dt * 17;
   } else {
-    p.flapPhase += dt * (2.2 + speed * 0.05);
-    p.stamina = Math.min(100, p.stamina + dt * (p.inThermal > 0 ? 30 : 7));
+    p.flapPhase += dt * (2.4 + speed * 0.045);
+    p.stamina = Math.min(100, p.stamina + dt * (p.inThermal > 0 ? 38 : 10));
   }
-  if (input.dive) { ay -= 30; ax += 10; }
+  if (input.dive) { ay -= 66; ax += 28; }
   // Brake: spread the wings wide and back-flap — the only way back
   // to a shrine you swept past cold. Slow, tiring, and honest.
   if (input.brake) {
-    ax -= 58;
-    ay += 10;
+    ax -= 132;
+    ay += 24;
     p.stamina = Math.max(0, p.stamina - dt * 12);
-    p.flapPhase += dt * 9;
+    p.flapPhase += dt * 10;
   }
 
   // Thermals: columns of rising air over volcanic vents.
@@ -218,7 +222,7 @@ export function stepPhoenix(p, input, world, dt) {
     const dx = Math.abs(p.x - v.x);
     if (dx < v.r && p.y > v.y && p.y < v.y + 560) {
       const core = 1 - dx / v.r;
-      ay += v.strength * core * 1.9;
+      ay += v.strength * core * 3.6;
       p.inThermal = Math.max(p.inThermal, core);
       p.flame = Math.min(100, p.flame + dt * 3.2 * core); // vent air feeds fire
     }
@@ -229,8 +233,8 @@ export function stepPhoenix(p, input, world, dt) {
   // Ground effect: hot air off the ash crust cushions a low sweep.
   const clearance = p.y - world.groundAt(p.x);
   if (clearance < 56 && p.vy < 0) p.vy *= Math.max(0.86, clearance / 56);
-  p.vx = Math.max(input.brake ? -27 : 9, Math.min(68, p.vx));
-  p.vy = Math.max(-42, Math.min(40, p.vy));
+  p.vx = Math.max(input.brake ? -54 : 26, Math.min(154, p.vx));
+  p.vy = Math.max(-96, Math.min(88, p.vy));
   p.x += p.vx * dt;
   p.y += p.vy * dt;
   p.y = Math.min(p.y, 760);
@@ -249,7 +253,7 @@ export function stepPhoenix(p, input, world, dt) {
 
   // Ember motes.
   for (const m of world.motes) {
-    if (!m.taken && Math.abs(m.x - p.x) < 30 && Math.abs(m.y - p.y) < 30) {
+    if (!m.taken && Math.abs(m.x - p.x) < 40 && Math.abs(m.y - p.y) < 40) {
       m.taken = true; p.motes += 1;
       p.flame = Math.min(100, p.flame + 2.4);
       p.score += 10 * mult;
@@ -258,7 +262,7 @@ export function stepPhoenix(p, input, world, dt) {
   }
   // Chime motes in sequence build the Dawn Chorus.
   for (const c of world.chimes) {
-    if (!c.taken && Math.abs(c.x - p.x) < 36 && Math.abs(c.y - p.y) < 36) {
+    if (!c.taken && Math.abs(c.x - p.x) < 46 && Math.abs(c.y - p.y) < 46) {
       c.taken = true;
       if (c.order === p.chimeNext) {
         p.chimeNext += 1; p.chorus += 1;
@@ -285,7 +289,7 @@ export function stepPhoenix(p, input, world, dt) {
   for (const s of world.shrines) {
     // The shrine's smoke column rises high: cross it carrying fire
     // and the bowl below catches. Altitude is forgiving; flame is not.
-    if (!s.lit && Math.abs(s.x - p.x) < 92 && p.y > s.y - 40 && p.y < s.y + 210) {
+    if (!s.lit && Math.abs(s.x - p.x) < 112 && p.y > s.y - 40 && p.y < s.y + 230) {
       if (p.flame >= 34) {
         const spent = Math.min(46, p.flame * 0.55);
         p.flame -= spent;
@@ -322,7 +326,7 @@ export function stepPhoenix(p, input, world, dt) {
   if (allLit && p.x >= route.length - 260) {
     p.finished = true;
     p.finishTime = p.time;
-    const timeBonus = Math.max(0, Math.round((route.length / 24 - p.time) * 6));
+    const timeBonus = Math.max(0, Math.round((route.length / 52 - p.time) * 10));
     p.score += timeBonus + Math.round(p.flame * 5) + Math.round(p.health * 2);
     pushEvent(p, 'finish', { timeBonus });
   }
@@ -334,7 +338,7 @@ export function rebirth(p, world) {
   const b = world.braziers[p.lastBrazier] || world.braziers[0];
   p.deaths += 1;
   p.x = b.x; p.y = b.y + 150;
-  p.vx = 30; p.vy = 6; p.angle = 0;
+  p.vx = 78; p.vy = 14; p.angle = 0;
   p.flame = 62; p.health = 100; p.stamina = 100;
   p.invuln = 2.4;
   p.score = Math.max(0, p.score - 150);
@@ -342,11 +346,28 @@ export function rebirth(p, world) {
   return p;
 }
 
+// What the phoenix should chase next, for the on-screen guide arrow:
+// a cold shrine ahead if the flame can pay for it, the nearest
+// brazier when it cannot, and the final roost once every shrine burns.
+export function nextObjective(p, world) {
+  const cold = world.shrines.filter((s) => !s.lit);
+  if (!cold.length) {
+    return { kind: 'roost', x: world.route.length - 260, y: 320, label: 'final roost' };
+  }
+  if (p.flame < 40) {
+    const b = world.braziers.reduce((best, cur) =>
+      Math.abs(cur.x - p.x) < Math.abs(best.x - p.x) ? cur : best, world.braziers[0]);
+    return { kind: 'brazier', x: b.x, y: b.y + 60, label: 'rekindle' };
+  }
+  const ahead = cold.find((s) => s.x >= p.x - 120) || cold[cold.length - 1];
+  return { kind: 'shrine', x: ahead.x, y: ahead.y + 110, label: ahead.name };
+}
+
 export function gradeFor(p, world) {
   const lit = world.shrines.filter((s) => s.lit).length;
   const ratio = lit / world.shrines.length;
   if (!p.finished) return ratio >= 0.6 ? 'C' : 'D';
-  const par = world.route.length / 24;
+  const par = world.route.length / 52;
   const pace = par / Math.max(1, p.finishTime);
   const score = pace + (p.deaths === 0 ? 0.35 : 0) + p.chorus * 0.03;
   if (score >= 1.55) return 'S';
@@ -402,13 +423,13 @@ export function autopilotInput(p, world) {
       if (p.x - target.x > 260) targetY = Math.max(targetY, 340);
     }
   }
-  const ground = world.groundAt(p.x + (brake ? -120 : 160));
-  targetY = Math.max(targetY, ground + 96, 152);
-  const pitch = Math.max(-1, Math.min(1, (targetY - p.y) * 0.015 - p.vy * 0.03));
+  const ground = world.groundAt(p.x + (brake ? -160 : 260));
+  targetY = Math.max(targetY, ground + 104, 160);
+  const pitch = Math.max(-1, Math.min(1, (targetY - p.y) * 0.012 - p.vy * 0.013));
   return {
     pitch,
-    flap: (p.y < targetY - (brake ? 70 : 30) && p.vy < 2) || (!brake && p.vx < 17),
-    dive: p.y > targetY + 110 && !brake,
+    flap: (p.y < targetY - (brake ? 70 : 34) && p.vy < 6) || (!brake && p.vx < 54),
+    dive: p.y > targetY + 120 && !brake,
     brake,
   };
 }
